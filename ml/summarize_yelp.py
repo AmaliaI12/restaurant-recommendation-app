@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from restaurants.cuisines import YELP_CUISINES, match_cuisines
+
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 METRO_BY_STATE = {
@@ -22,37 +24,19 @@ METRO_BY_STATE = {
     "CA": "Santa Barbara",
     "AB": "Edmonton",
 }
-CUISINES = set(
-    "African,American (New),American (Traditional),Asian Fusion,Brazilian,British,"
-    "Cajun/Creole,Canadian (New),Cantonese,Caribbean,Chinese,Colombian,Cuban,"
-    "Ethiopian,Filipino,French,German,Greek,Hawaiian,Indian,Irish,Italian,Japanese,"
-    "Korean,Latin American,Lebanese,Mediterranean,Mexican,Middle Eastern,"
-    "Modern European,New Mexican Cuisine,Pakistani,Pan Asian,Peruvian,Puerto Rican,"
-    "Soul Food,Southern,Spanish,Szechuan,Taiwanese,Tex-Mex,Thai,Turkish,"
-    "Vietnamese".split(",")
-)
-FOOD_TYPES = set(
-    "Barbeque,Breakfast & Brunch,Burgers,Cafes,Cheesesteaks,Chicken Wings,Delis,"
-    "Diners,Fast Food,Pizza,Salad,Sandwiches,Seafood,Soup,Steakhouses,Sushi Bars,"
-    "Tacos,Vegan,Vegetarian".split(",")
-)
-
-
-def has_any(categories, wanted):
-    return categories.map(lambda values: not wanted.isdisjoint(values))
 
 
 def main():
     restaurants = pd.read_parquet(DATA_DIR / "restaurants.parquet")
     reviews = pd.read_parquet(DATA_DIR / "reviews.parquet")
     restaurants["metro"] = restaurants["state"].map(METRO_BY_STATE).fillna("Other")
-    restaurants["cuisine"] = has_any(restaurants["categories"], CUISINES)
-    restaurants["cuisine_or_food"] = has_any(
-        restaurants["categories"], CUISINES | FOOD_TYPES
-    )
+    restaurants["has_cuisine"] = [
+        bool(match_cuisines(categories, YELP_CUISINES))
+        for categories in restaurants["categories"]
+    ]
     restaurants["has_price"] = restaurants["price"].notna()
-    restaurants["complete"] = restaurants["cuisine_or_food"] & restaurants["has_price"]
-    coverage = ["cuisine", "cuisine_or_food", "has_price", "complete"]
+    restaurants["complete"] = restaurants["has_cuisine"] & restaurants["has_price"]
+    coverage = ["has_cuisine", "has_price", "complete"]
     reviews = reviews.merge(
         restaurants[["business_id", "city", "state", "metro"]], on="business_id"
     )
@@ -70,7 +54,7 @@ def main():
             users=("user_id", "nunique"),
             restaurants=("business_id", "nunique"),
         )
-        table = table.join(restaurants.groupby(keys)[coverage[1:3]].mean().round(2))
+        table = table.join(restaurants.groupby(keys)[coverage[:2]].mean().round(2))
         table = table.sort_values("reviews", ascending=False)
         print(f"\nBy {' and '.join(keys)} (top 20 of {len(table)}):")
         print(table.head(20).to_string())

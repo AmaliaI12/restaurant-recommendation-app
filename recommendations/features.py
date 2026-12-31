@@ -15,7 +15,6 @@ FEATURES = (
     "price_match",
     "similarity",
     "closeness",
-    "popularity",
     "recent_popularity",
     "rating",
 )
@@ -28,7 +27,6 @@ class Restaurant:
     price: int | None
     latitude: float
     longitude: float
-    popularity: float
     recent_popularity: float
     rating: float
 
@@ -126,7 +124,6 @@ def extract_features(profile, restaurant):
         price_match(profile, restaurant),
         similarity(profile, restaurant),
         closeness(profile, restaurant),
-        restaurant.popularity,
         restaurant.recent_popularity,
         restaurant.rating,
     )

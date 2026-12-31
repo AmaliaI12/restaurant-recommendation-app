@@ -15,7 +15,7 @@ CITY_SHARES = {"Italian": 0.2, "Pizza": 0.2, "Thai": 0.1}
 
 def restaurant(cuisines=("Italian",), price=2, latitude=44.43, longitude=26.10):
     return Restaurant(
-        "sample", frozenset(cuisines), price, latitude, longitude, 0.3, 0.2, 0.8
+        "sample", frozenset(cuisines), price, latitude, longitude, 0.2, 0.8
     )
 
 
@@ -81,7 +81,6 @@ def test_user_without_liked_restaurants_gets_no_taste_signal():
         "price_match": UNKNOWN_PRICE_MATCH,
         "similarity": 0.0,
         "closeness": 1.0,
-        "popularity": 0.3,
         "recent_popularity": 0.2,
         "rating": 0.8,
     }

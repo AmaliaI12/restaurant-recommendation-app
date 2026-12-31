@@ -13,7 +13,6 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
-from ml.summarize_yelp import CUISINES, FOOD_TYPES
 from recommendations.features import (
     FEATURES,
     LIKED_STARS,
@@ -24,6 +23,7 @@ from recommendations.features import (
     scaled_count,
     smoothed_rating,
 )
+from restaurants.cuisines import YELP_CUISINES, match_cuisines
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 CITIES = {"Philadelphia": "PA", "New Orleans": "LA", "Nashville": "TN"}
@@ -33,13 +33,15 @@ MIN_REVIEWS = 5
 NEGATIVES_PER_LIKED = 20
 TOP = 10
 SEED = 42
-LOCAL_RATING_FEATURES = ("popularity", "recent_popularity", "rating")
+LOCAL_RATING_FEATURES = ("recent_popularity", "rating")
+COLUMNS = (*FEATURES, "popularity")
 
 
 @dataclass
 class City:
     name: str
     restaurants: list
+    popularity: np.ndarray
     # One (history, outcomes) pair per user, each a {restaurant index: stars} dict.
     users: list
     cuisine_shares: dict
@@ -62,11 +64,10 @@ def build_city(name, restaurants, reviews, start, end):
     candidates = [
         Restaurant(
             id=row.business_id,
-            cuisines=frozenset(row.categories) & (CUISINES | FOOD_TYPES),
+            cuisines=match_cuisines(row.categories, YELP_CUISINES),
             price=None if pd.isna(row.price) else int(row.price),
             latitude=row.latitude,
             longitude=row.longitude,
-            popularity=scaled_count(counts[row.business_id], counts.max()),
             recent_popularity=scaled_count(recent[row.business_id], recent.max()),
             rating=smoothed_rating(
                 totals[row.business_id], counts[row.business_id], average
@@ -74,6 +75,7 @@ def build_city(name, restaurants, reviews, start, end):
         )
         for row in known.itertuples()
     ]
+    popularity = counts[[restaurant.id for restaurant in candidates]].to_numpy()
     index = {restaurant.id: i for i, restaurant in enumerate(candidates)}
 
     def ratings_by_user(frame):
@@ -91,7 +93,7 @@ def build_city(name, restaurants, reviews, start, end):
         new = {i: s for i, s in outcomes.get(user, {}).items() if i not in history}
         if len(history) >= MIN_REVIEWS and any(s >= LIKED_STARS for s in new.values()):
             users.append((history, new))
-    return City(name, candidates, users, cuisine_shares(candidates))
+    return City(name, candidates, popularity, users, cuisine_shares(candidates))
 
 
 def profile_of(city, history):
@@ -128,25 +130,23 @@ def evaluate_users(city, weights, users):
         profile = profile_of(city, history)
         liked = {i for i, stars in outcomes.items() if stars >= LIKED_STARS}
         features = np.array([extract_features(profile, r) for r in city.restaurants])
+        features = np.column_stack([features, city.popularity])
         scores = features @ weights.T + ties[:, None]
         results.append([precision_at_top(s, history, liked) for s in scores.T])
     return results
 
 
-def fit(rows, labels, excluded=()):
-    used = [i for i, name in enumerate(FEATURES) if name not in excluded]
-    weights = np.zeros(len(FEATURES))
-    model = LogisticRegression(max_iter=1000).fit(rows[:, used], labels)
-    weights[used] = model.coef_[0]
-    return weights
+def fit(rows, labels):
+    model = LogisticRegression(max_iter=1000).fit(rows, labels)
+    return np.append(model.coef_[0], 0)
 
 
-def only(feature):
-    return np.array([float(name == feature) for name in FEATURES])
+def only(column):
+    return np.array([float(name == column) for name in COLUMNS])
 
 
 def switch_off(weights, features):
-    return np.where(np.isin(FEATURES, features), 0, weights)
+    return np.where(np.isin(COLUMNS, features), 0, weights)
 
 
 def improvement_interval(model, baseline, rng):
@@ -184,16 +184,13 @@ def main():
     models = {
         "Baseline: most popular": only("popularity"),
         "Baseline: recently popular": only("recent_popularity"),
-        "Random order": np.zeros(len(FEATURES)),
+        "Random order": np.zeros(len(COLUMNS)),
         "Model": full,
         "Model, no local ratings yet": switch_off(full, LOCAL_RATING_FEATURES),
-        "Without all-time popularity": fit(rows, labels, ["popularity"]),
-        "Without similarity": fit(rows, labels, ["similarity"]),
-        "Without both": fit(rows, labels, ["popularity", "similarity"]),
     }
     weights = np.array(list(models.values()))
     print(f"Training examples: {len(rows):,} ({labels.mean():.1%} liked)")
-    print(pd.DataFrame(weights[3:], list(models)[3:], FEATURES).round(2).to_string())
+    print(pd.DataFrame(weights[3:], list(models)[3:], COLUMNS).round(2).to_string())
 
     by_city = {}
     workers = max(1, (os.cpu_count() or 2) // 2)
