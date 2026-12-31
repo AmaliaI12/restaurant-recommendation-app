@@ -1,0 +1,22 @@
+# Secrets and local settings
+.env
+.vscode/
+.claude/settings.local.json
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Local databases
+*.sqlite3
+
+# Yelp data and anything derived from it
+/ml/data/
+yelp_academic_dataset_*.json
+*.parquet
+
+# Planning documents contain personal names (see docs/decisions.md, decision 7)
+/docs/*
+!/docs/*.md
