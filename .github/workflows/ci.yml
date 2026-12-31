@@ -22,6 +22,7 @@ jobs:
     env:
       # Throwaway values that exist only inside this job.
       SECRET_KEY: ci-only
+      DEBUG: "True"
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
@@ -30,4 +31,5 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run python manage.py makemigrations --check --dry-run
+      - run: uv run gunicorn --check-config config.wsgi
       - run: uv run pytest

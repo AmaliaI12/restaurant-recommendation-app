@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: restaurante-bucuresti
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: >-
+      uv sync --locked --no-default-groups &&
+      uv run --no-sync python manage.py collectstatic --no-input &&
+      uv run --no-sync python manage.py migrate
+    startCommand: uv run --no-sync gunicorn config.wsgi
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
